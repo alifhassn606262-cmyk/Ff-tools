@@ -1,1 +1,551 @@
+name: build
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+      - name: scaffold
+        run: |
+          mkdir -p app/src/main/java/com/venice/torsosnap app/src/main/res/layout app/src/main/res/drawable app/src/main/res/values app/src/main/res/xml
 
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "TorsoSnap"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.venice.torsosnap'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.venice.torsosnap"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.13.1'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'com.google.android.material:material:1.12.0'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <application
+                  android:label="Torso Snap"
+                  android:icon="@drawable/ic_launcher"
+                  android:theme="@style/Theme.TorsoSnap">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <service
+                      android:name=".SnapService"
+                      android:exported="true"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService"/>
+                      </intent-filter>
+                      <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_config"/>
+                  </service>
+                  <service
+                      android:name=".OverlayService"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+                      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="aim overlay"/>
+                  </service>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/xml/accessibility_config.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:notificationTimeout="100"
+              android:canPerformGestures="true"
+              android:description="@string/acc_desc"
+              android:settingsActivity="com.venice.torsosnap.MainActivity"/>
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">Torso Snap</string>
+              <string name="acc_desc">Draws the fire overlay and injects the upward swipe on each shot.</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/themes.xml <<'EOF'
+          <resources>
+              <style name="Theme.TorsoSnap" parent="Theme.Material3.DayNight.NoActionBar">
+                  <item name="android:statusBarColor">#0D1117</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#0D1117" android:pathData="M0,0h108v108h-108z"/>
+              <path android:strokeColor="#FF6A00" android:strokeWidth="4" android:fillColor="#00000000"
+                  android:pathData="M54,26 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0"/>
+              <path android:strokeColor="#FF6A00" android:strokeWidth="3" android:fillColor="#00000000"
+                  android:pathData="M54,10v8 M54,44v8 M30,26h8 M70,26h8"/>
+              <path android:strokeColor="#3D9BFF" android:strokeWidth="4" android:fillColor="#00000000"
+                  android:pathData="M54,62 v20"/>
+            </vector>
+          EOF
+
+          cat > app/src/main/res/drawable/ring.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#22FF6A00"/>
+              <stroke android:width="3dp" android:color="#CCFF6A00"/>
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/panel_bg.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#F0121A24"/>
+              <corners android:radius="14dp"/>
+              <stroke android:width="1dp" android:color="#2A3644"/>
+          </shape>
+          EOF
+
+          cat > app/src/main/java/com/venice/torsosnap/Prefs.kt <<'EOF'
+          package com.venice.torsosnap
+
+          import android.content.Context
+
+          class Prefs(ctx: Context) {
+              private val sp = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+              var vectorDp: Float
+                  get() = sp.getFloat("len", 34f)
+                  set(v) { sp.edit().putFloat("len", v).apply() }
+              var durationMs: Int
+                  get() = sp.getInt("dur", 165)
+                  set(v) { sp.edit().putInt("dur", v).apply() }
+              var snapBack: Boolean
+                  get() = sp.getBoolean("snap", true)
+                  set(v) { sp.edit().putBoolean("snap", v).apply() }
+              var buttonSizeDp: Float
+                  get() = sp.getFloat("size", 72f)
+                  set(v) { sp.edit().putFloat("size", v).apply() }
+          }
+          EOF
+
+          cat > app/src/main/java/com/venice/torsosnap/SnapService.kt <<'EOF'
+          package com.venice.torsosnap
+
+          import android.accessibilityservice.AccessibilityService
+          import android.accessibilityservice.GestureDescription
+          import android.graphics.Path
+          import android.view.accessibility.AccessibilityEvent
+
+          class SnapService : AccessibilityService() {
+
+              companion object { var instance: SnapService? = null }
+
+              override fun onServiceConnected() { instance = this }
+              override fun onDestroy() { instance = null; super.onDestroy() }
+              override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+              override fun onInterrupt() {}
+
+              fun swipe(x: Float, y: Float, lengthPx: Float, duration: Int, done: (() -> Unit)?) {
+                  val path = Path().apply {
+                      moveTo(x, y)
+                      lineTo(x, y - lengthPx)
+                  }
+                  val stroke = GestureDescription.StrokeDescription(path, 0L, duration.coerceAtLeast(30).toLong())
+                  val g = GestureDescription.Builder().addStroke(stroke).build()
+                  val ok = dispatchGesture(g, object : GestureResultCallback() {
+                      override fun onCompleted(d: GestureDescription?) { done?.invoke() }
+                      override fun onCancelled(d: GestureDescription?) { done?.invoke() }
+                  }, null)
+                  if (!ok) done?.invoke()
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/venice/torsosnap/OverlayService.kt <<'EOF'
+          package com.venice.torsosnap
+
+          import android.app.*
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.PixelFormat
+          import android.os.IBinder
+          import android.view.*
+          import android.widget.*
+
+          class OverlayService : Service() {
+
+              private lateinit var wm: WindowManager
+              private lateinit var prefs: Prefs
+              private val main = android.os.Handler(android.os.Looper.getMainLooper())
+              private var fire: View? = null
+              private var fp: WindowManager.LayoutParams? = null
+              private var panel: View? = null
+              private var moveMode = false
+              private var busy = false
+
+              private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
+
+              override fun onCreate() {
+                  super.onCreate()
+                  wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                  prefs = Prefs(this)
+                  startForeground(1, buildNotification())
+                  addFire()
+                  addPanel()
+              }
+
+              override fun onStartCommand(i: Intent?, f: Int, s: Int) = START_STICKY
+              override fun onBind(i: Intent?): IBinder? = null
+
+              override fun onDestroy() {
+                  fire?.let { runCatching { wm.removeView(it) } }
+                  panel?.let { runCatching { wm.removeView(it) } }
+                  fire = null; panel = null
+                  super.onDestroy()
+              }
+
+              private fun buildNotification(): Notification {
+                  val ch = NotificationChannel("ov", "Overlay", NotificationManager.IMPORTANCE_LOW)
+                  (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
+                  return Notification.Builder(this, "ov")
+                      .setContentTitle("Torso Snap active")
+                      .setContentText("Fire button is on screen")
+                      .setSmallIcon(android.R.drawable.ic_menu_compass)
+                      .build()
+              }
+
+              private fun addFire() {
+                  val size = dp(prefs.buttonSizeDp)
+                  val v = FrameLayout(this)
+                  v.background = getDrawable(R.drawable.ring)
+                  val p = WindowManager.LayoutParams(
+                      size, size,
+                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                      PixelFormat.TRANSLUCENT
+                  )
+                  p.gravity = Gravity.TOP or Gravity.START
+                  p.x = resources.displayMetrics.widthPixels - size - dp(26f)
+                  p.y = (resources.displayMetrics.heightPixels * 0.60f).toInt()
+                  fire = v; fp = p
+                  wm.addView(v, p)
+                  v.setOnTouchListener(object : View.OnTouchListener {
+                      private var dx = 0
+                      private var dy = 0
+                      override fun onTouch(view: View, e: MotionEvent): Boolean {
+                          val lp = fp ?: return false
+                          when (e.actionMasked) {
+                              MotionEvent.ACTION_DOWN -> {
+                                  dx = lp.x - e.rawX.toInt()
+                                  dy = lp.y - e.rawY.toInt()
+                                  if (!moveMode) fire()
+                              }
+                              MotionEvent.ACTION_MOVE -> if (moveMode) {
+                                  lp.x = e.rawX.toInt() + dx
+                                  lp.y = e.rawY.toInt() + dy
+                                  wm.updateViewLayout(view, lp)
+                              }
+                          }
+                          return true
+                      }
+                  })
+              }
+
+              private fun setTouchable(on: Boolean) {
+                  val lp = fp ?: return
+                  val v = fire ?: return
+                  lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                             else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                  runCatching { wm.updateViewLayout(v, lp) }
+              }
+
+              private fun fire() {
+                  if (busy) return
+                  val acc = SnapService.instance ?: return
+                  val lp = fp ?: return
+                  val cx = lp.x + lp.width / 2f
+                  val cy = lp.y + lp.height / 2f
+                  val len = dp(prefs.vectorDp).toFloat()
+                  val dur = prefs.durationMs
+                  busy = true
+                  setTouchable(false)
+                  acc.swipe(cx, cy, len, dur) {
+                      main.postDelayed({
+                          setTouchable(true)
+                          busy = false
+                          if (prefs.snapBack) {
+                              main.postDelayed({
+                                  acc.swipe(cx, cy - len * 0.72f, -len * 0.72f, (dur * 2.4f).toInt(), null)
+                              }, 40)
+                          }
+                      }, 60)
+                  }
+              }
+
+              private fun addPanel() {
+                  val v = layoutInflater.inflate(R.layout.panel, null)
+                  val p = WindowManager.LayoutParams(
+                      dp(210f), WindowManager.LayoutParams.WRAP_CONTENT,
+                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  )
+                  p.gravity = Gravity.TOP or Gravity.START
+                  p.x = dp(14f)
+                  p.y = dp(120f)
+                  panel = v
+                  wm.addView(v, p)
+
+                  val len = v.findViewById<SeekBar>(R.id.pLen)
+                  val dur = v.findViewById<SeekBar>(R.id.pDur)
+                  val snap = v.findViewById<Switch>(R.id.pSnap)
+                  val move = v.findViewById<Switch>(R.id.pMove)
+
+                  len.progress = prefs.vectorDp.toInt()
+                  dur.progress = prefs.durationMs
+                  snap.isChecked = prefs.snapBack
+
+                  len.setOnSeekBarChangeListener(simple { prefs.vectorDp = it.toFloat() })
+                  dur.setOnSeekBarChangeListener(simple { prefs.durationMs = it })
+                  snap.setOnCheckedChangeListener { _, b -> prefs.snapBack = b }
+                  move.setOnCheckedChangeListener { _, b -> moveMode = b }
+                  v.findViewById<Button>(R.id.pClose).setOnClickListener {
+                      stopSelf()
+                  }
+              }
+
+              private fun simple(cb: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+                  override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) { cb(prog) }
+                  override fun onStartTrackingTouch(sb: SeekBar?) {}
+                  override fun onStopTrackingTouch(sb: SeekBar?) {}
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/venice/torsosnap/MainActivity.kt <<'EOF'
+          package com.venice.torsosnap
+
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.provider.Settings
+          import android.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var prefs: Prefs
+
+              override fun onCreate(s: Bundle?) {
+                  super.onCreate(s)
+                  setContentView(R.layout.activity_main)
+                  prefs = Prefs(this)
+
+                  findViewById<Button>(R.id.bOverlay).setOnClickListener {
+                      startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                  }
+                  findViewById<Button>(R.id.bAcc).setOnClickListener {
+                      startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                  }
+                  findViewById<Button>(R.id.bStart).setOnClickListener {
+                      val i = Intent(this, OverlayService::class.java)
+                      if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                      toast("Overlay started. Open Free Fire.")
+                  }
+                  findViewById<Button>(R.id.bStop).setOnClickListener {
+                      stopService(Intent(this, OverlayService::class.java))
+                      toast("Stopped")
+                  }
+
+                  val len = findViewById<SeekBar>(R.id.len)
+                  val dur = findViewById<SeekBar>(R.id.dur)
+                  val size = findViewById<SeekBar>(R.id.size)
+                  val snap = findViewById<Switch>(R.id.snap)
+
+                  len.progress = prefs.vectorDp.toInt()
+                  dur.progress = prefs.durationMs
+                  size.progress = prefs.buttonSizeDp.toInt()
+                  snap.isChecked = prefs.snapBack
+
+                  len.setOnSeekBarChangeListener(simple { prefs.vectorDp = it.toFloat() })
+                  dur.setOnSeekBarChangeListener(simple { prefs.durationMs = it })
+                  size.setOnSeekBarChangeListener(simple { prefs.buttonSizeDp = it.toFloat() })
+                  snap.setOnCheckedChangeListener { _, b -> prefs.snapBack = b }
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  val ov = Settings.canDrawOverlays(this)
+                  val acc = SnapService.instance != null
+                  findViewById<TextView>(R.id.status).text =
+                      (if (ov) "Overlay: GRANTED" else "Overlay: missing") + "\n" +
+                      (if (acc) "Accessibility: ON" else "Accessibility: OFF")
+              }
+
+              private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+
+              private fun simple(cb: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+                  override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) { cb(p) }
+                  override fun onStartTrackingTouch(sb: SeekBar?) {}
+                  override fun onStopTrackingTouch(sb: SeekBar?) {}
+              }
+          }
+          EOF
+
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent"
+              android:background="#0D1117" android:padding="20dp">
+              <LinearLayout android:orientation="vertical"
+                  android:layout_width="match_parent" android:layout_height="wrap_content">
+
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                      android:text="TORSO SNAP" android:textSize="24sp" android:textStyle="bold"
+                      android:textColor="#FF6A00" android:letterSpacing="0.12"/>
+
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="Overlay fire button + upward swipe. Not an aimbot: it exploits the inflated head collider and the game's own aim assist."
+                      android:textColor="#8B98A8" android:textSize="13sp" android:layout_marginTop="8dp"/>
+
+                  <TextView android:id="@+id/status" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:layout_marginTop="16dp"
+                      android:textColor="#C9D4E0" android:textSize="13sp"
+                      android:fontFamily="monospace" android:text=""/>
+
+                  <Button android:id="@+id/bOverlay" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                      android:text="1. Grant overlay permission"/>
+
+                  <Button android:id="@+id/bAcc" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:text="2. Enable accessibility service"/>
+
+                  <Button android:id="@+id/bStart" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:text="3. Start overlay"
+                      android:backgroundTint="#FF6A00" android:textColor="#0D1117"/>
+
+                  <Button android:id="@+id/bStop" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:text="Stop"/>
+
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="20dp" android:text="Swipe length (dp)"
+                      android:textColor="#8B98A8" android:textSize="12sp"/>
+                  <SeekBar android:id="@+id/len" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:max="90"/>
+
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="Swipe duration (ms)" android:textColor="#8B98A8" android:textSize="12sp"/>
+                  <SeekBar android:id="@+id/dur" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:max="400" android:min="60"/>
+
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:text="Fire button size (dp)" android:textColor="#8B98A8" android:textSize="12sp"/>
+                  <SeekBar android:id="@+id/size" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:max="120" android:min="48"/>
+
+                  <Switch android:id="@+id/snap" android:layout_width="match_parent"
+                      android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                      android:text="Snap back after shot" android:textColor="#C9D4E0"/>
+
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="20dp" android:textSize="12sp" android:textColor="#5D6B7A"
+                      android:text="Put the ring exactly over Free Fire's fire button. Tune length until the reticle lands in the head box at your usual range. Debug-signed build: Play Protect will warn, tap Install anyway."/>
+              </LinearLayout>
+          </ScrollView>
+          EOF
+
+          cat > app/src/main/res/layout/panel.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:orientation="vertical" android:layout_width="match_parent"
+              android:layout_height="wrap_content" android:background="@drawable/panel_bg"
+              android:padding="12dp">
+
+              <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:text="LEN" android:textSize="10sp" android:textColor="#8B98A8"/>
+              <SeekBar android:id="@+id/pLen" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:max="90"/>
+
+              <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:text="MS" android:textSize="10sp" android:textColor="#8B98A8"/>
+              <SeekBar android:id="@+id/pDur" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:max="400" android:min="60"/>
+
+              <Switch android:id="@+id/pSnap" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:text="Snap back"
+                  android:textSize="12sp" android:textColor="#C9D4E0"/>
+
+              <Switch android:id="@+id/pMove" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:text="Move button"
+                  android:textSize="12sp" android:textColor="#C9D4E0"/>
+
+              <Button android:id="@+id/pClose" android:layout_width="match_parent"
+                  android:layout_height="wrap_content" android:text="Close"
+                  android:textSize="12sp" android:backgroundTint="#FF6A00" android:textColor="#0D1117"/>
+          </LinearLayout>
+          EOF
+      - name: build
+        run: gradle assembleDebug --no-daemon
+      - name: stage
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/TorsoSnap.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorsoSnap-apk
+          path: out/TorsoSnap.apk
